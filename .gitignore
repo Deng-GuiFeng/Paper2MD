@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+dist/
+build/
+
+# 虚拟环境
+venv/
+.venv/
+env/
+conda-meta/
+*.conda
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# 环境变量（含 API Key，禁止提交）
+.env
+.env.local
+.env.*.local
+
+# 转换输出文件
+*.md
+!README.md
+!CLAUDE.md
+!PROMPT.md
+!.claude/skills/pdf2md/SKILL.md
+!.claude/skills/pdf2md/prompt.md
+
+# 测试 PDF（体积大，按需跟踪）
+PDFs/*.pdf
+
+# OS
+.DS_Store
+Thumbs.db
