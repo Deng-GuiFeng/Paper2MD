@@ -30,7 +30,6 @@ conda-meta/
 *.md
 !README.md
 !CLAUDE.md
-!PROMPT.md
 !.claude/skills/pdf2md/SKILL.md
 !.claude/skills/pdf2md/prompt.md
 
