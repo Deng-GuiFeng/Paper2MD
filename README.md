@@ -104,10 +104,10 @@ Paper2MD/
 │   └── skills/
 │       ├── pdf2md/                  # Skill 1: PDF → 文字 Markdown + 图片嵌入
 │       │   ├── SKILL.md
-│       │   ├── prompt.md
 │       │   └── scripts/
 │       │       ├── convert.py       # PDF 页面 → Markdown 文字
-│       │       └── embed_figures.py # 图片引用嵌入后处理
+│       │       ├── embed_figures.py # 图片引用嵌入后处理
+│       │       └── prompt.md        # VLM system prompt（qwen3.5-plus 用）
 │       └── pdf-extract-figures/     # Skill 2: 提取 Figure/Table
 │           ├── SKILL.md
 │           └── scripts/

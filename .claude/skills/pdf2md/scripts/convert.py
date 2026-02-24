@@ -77,8 +77,8 @@ _load_dotenv()
 # 常量
 # ---------------------------------------------------------------------------
 
-SKILL_DIR = Path(__file__).resolve().parent.parent
-PROMPT_PATH = SKILL_DIR / "prompt.md"
+SCRIPT_DIR = Path(__file__).resolve().parent
+PROMPT_PATH = SCRIPT_DIR / "prompt.md"
 SYSTEM_PROMPT = (
     PROMPT_PATH.read_text(encoding="utf-8")
     if PROMPT_PATH.exists()
