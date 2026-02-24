@@ -1,113 +1,142 @@
 # Paper2MD
 
-将学术 PDF 论文精准转换为结构化 Markdown 的 Claude Code Skill。
+将学术 PDF 论文转换为**带图表嵌入的完整 Markdown** 的 Claude Code 项目。
+
+无本地 GPU 依赖，全程 API 驱动，输出效果与原始 PDF 视觉一致。
 
 ## 特性
 
-- **精准转换** — 保持标题层级、数学公式（LaTeX）、表格、算法伪代码
-- **双栏识别** — 自动识别双栏论文的正确阅读顺序
-- **高效并发** — 默认 8 路并发，页面级并行解析
-- **智能后处理** — 自动移除 running header、页码、代码块包裹等瑕疵
-- **跨页合并** — 合并跨页断字，保持论文原有结构
-- **Claude Code 集成** — 作为 Skill 无缝集成，`/pdf2md` 一键调用
+- **完整还原** — 文字内容（含 LaTeX 公式、表格、双栏布局）+ 所有 Figure 截图
+- **智能图表处理** — Table 由 VLM 转为 Markdown 文本，Figure 提取为 PNG 图片嵌入，避免重复
+- **高精度图表定位** — Qwen3.5-plus VLM 多轮质量评估，精确裁剪图表边界
+- **占位符清理** — 自动移除 VLM 生成的图表占位符，消除重复 Caption
+- **整洁输出** — 每篇论文独立子目录，互不干扰
+- **Claude Code 集成** — 1 个 agent + 2 个 skills，自然语言驱动完整流水线
+
+## 架构
+
+```
+paper2md agent（自然语言触发）
+    ├── pdf2md skill              PDF 页面 → Markdown 文字（含公式/表格）
+    ├── pdf-extract-figures skill 自动提取所有 Figure 为 PNG（--figures-only）
+    └── embed_figures.py          智能嵌入：插入图片、跳过已有 Markdown 表格、清理 VLM 占位符
+```
+
+## 输出结构
+
+```
+output/
+└── {论文名}/
+    ├── {论文名}.md       ← 含图片嵌入的完整 Markdown
+    └── figures/
+        ├── manifest.json ← {"Figure 1": "figure-1.png", ...}
+        ├── figure-1.png
+        ├── figure-2.png
+        └── table-1.png
+```
+
+## 快速开始
+
+### 1. 环境配置
+
+```bash
+# 创建 conda 环境
+conda create -n paper2md python=3.11 -y
+conda activate paper2md
+pip install -r requirements.txt
+
+# 配置 API Key（任选一种）
+echo 'DASHSCOPE_API_KEY=your-api-key' > .env   # 方式 A：.env 文件
+export DASHSCOPE_API_KEY="your-api-key"         # 方式 B：环境变量
+```
+
+### 2. 使用
+
+#### 完整流水线（文字 + 图表 + 嵌入）
+
+`paper2md` 是一个 **Claude Code agent**，通过自然语言触发，不支持 `/` 斜杠命令：
+
+```
+用 paper2md 处理 PDFs/paper.pdf
+用 paper2md 将 PDFs/paper.pdf 转换成 Markdown，只处理前 5 页
+用 paper2md 转换 PDFs/paper.pdf，参数 -m 10 --max-rounds 5
+```
+
+#### 仅文字转换（不提取图表）
+
+`pdf2md` 是一个 **Claude Code skill**，支持 `/` 斜杠命令：
+
+```
+/pdf2md PDFs/paper.pdf
+/pdf2md PDFs/paper.pdf -m 5
+```
+
+### 3. 参数
+
+| 参数 | 默认值 | 说明 |
+|------|--------|------|
+| `-m` / `--max-pages` | 0（全部） | 最大处理页数 |
+| `-c` / `--concurrency` | 8 | 文字转换并发数 |
+| `--dpi` | 300 | 渲染分辨率 |
+| `--max-rounds` | 3 | 图表提取质量评估轮数（越高越精确，越慢） |
+| `--figures-only` | 开启 | 仅提取 Figure，跳过 Table（agent 默认开启） |
 
 ## 工作原理
 
 ```
-PDF → pymupdf 逐页渲染为 JPEG → VLM (qwen3.5-plus) 识别为 Markdown → 后处理合并
+PDF
+ ├─ pymupdf 逐页渲染 → base64 JPEG
+ │   └─ qwen3.5-plus VLM → Markdown 文字（流式，忽略 reasoning_content）
+ │
+ ├─ pymupdf 文本扫描 → 图表候选页（O(n)，无 API 消耗）
+ │   └─ qwen3.5-plus VLM → 边界框坐标（多轮质量评估）→ PNG 裁剪
+ │
+ └─ embed_figures.py → 嵌入图片、跳过已有 Markdown 表格、清理 VLM 占位符
 ```
-
-无本地 GPU 依赖，全程 API 驱动。
-
-## 环境要求
-
-- Python 3.10+
-- 阿里云 DashScope API Key（[获取地址](https://dashscope.console.aliyun.com/)）
-- Conda（推荐）
-
-## 安装
-
-```bash
-# 1. 创建环境
-conda create -n paper2md python=3.10 -y
-conda activate paper2md
-
-# 2. 安装依赖
-pip install -r requirements.txt
-
-# 3. 配置 API Key（任选一种）
-# 方式 A：环境变量
-export DASHSCOPE_API_KEY="your-api-key"
-
-# 方式 B：项目根目录 .env 文件
-echo 'DASHSCOPE_API_KEY=your-api-key' > .env
-```
-
-## 使用方法
-
-### Claude Code Skill（推荐）
-
-```
-/pdf2md paper.pdf
-/pdf2md paper.pdf -m 10
-```
-
-### 命令行
-
-```bash
-# 基本用法（输出到同目录同名 .md）
-python .claude/skills/pdf2md/scripts/convert.py paper.pdf
-
-# 指定输出路径
-python .claude/skills/pdf2md/scripts/convert.py paper.pdf -o output.md
-
-# 只处理前 5 页（快速测试）
-python .claude/skills/pdf2md/scripts/convert.py paper.pdf -m 5
-
-# 调整并发数
-python .claude/skills/pdf2md/scripts/convert.py paper.pdf -c 16
-```
-
-## 参数
-
-| 参数 | 缩写 | 默认值 | 说明 |
-|------|------|--------|------|
-| `--max-pages` | `-m` | 0（全部） | 最大处理页数 |
-| `--output` | `-o` | 同名 .md | 输出文件路径 |
-| `--concurrency` | `-c` | 8 | 并发解析数 |
-| `--dpi` | — | 300 | PDF 渲染 DPI |
 
 ## 项目结构
 
 ```
 Paper2MD/
-├── .claude/skills/pdf2md/     # Skill 目录
-│   ├── SKILL.md               # Skill 定义文件
-│   ├── prompt.md              # AI 解析提示词
-│   └── scripts/
-│       └── convert.py         # 转换脚本
-├── PDFs/                      # 测试 PDF
-├── CLAUDE.md                  # Claude Code 项目指令
-├── README.md                  # 项目文档
-├── requirements.txt           # Python 依赖
-└── .env                       # 环境变量（不上传）
+├── .claude/
+│   ├── agents/
+│   │   └── paper2md.md              # Agent 定义 + 工作流（自然语言触发）
+│   └── skills/
+│       ├── pdf2md/                  # Skill 1: PDF → 文字 Markdown + 图片嵌入
+│       │   ├── SKILL.md
+│       │   ├── prompt.md
+│       │   └── scripts/
+│       │       ├── convert.py       # PDF 页面 → Markdown 文字
+│       │       └── embed_figures.py # 图片引用嵌入后处理
+│       └── pdf-extract-figures/     # Skill 2: 提取 Figure/Table
+│           ├── SKILL.md
+│           └── scripts/
+│               └── extract_figures.py
+├── PDFs/                            # 输入 PDF
+├── output/                          # 所有输出
+├── CLAUDE.md                        # Claude Code 项目指令（Claude 自动读取）
+├── README.md
+└── requirements.txt
 ```
 
 ## 技术栈
 
-| 组件 | 技术 | 说明 |
-|------|------|------|
-| PDF 渲染 | pymupdf | 纯 CPU，逐页转 JPEG |
-| AI 解析 | DashScope qwen3.5-plus | VLM 视觉理解，OpenAI 兼容协议 |
-| 重试机制 | tenacity | 指数退避，仅重试网络错误 |
-| 环境变量 | python-dotenv | 自动加载 .env |
+| 组件 | 技术 |
+|------|------|
+| PDF 渲染 | PyMuPDF（fitz） |
+| 图片处理 | Pillow |
+| AI 识别 | 阿里云 DashScope qwen3.5-plus（OpenAI 兼容协议） |
+| 重试机制 | tenacity（指数退避） |
+| 环境变量 | python-dotenv |
 
 ## 注意事项
 
-1. **qwen3.5-plus 是 hybrid thinking 模型** — 响应包含 `reasoning_content` 和 `content`，本工具只提取 `content`
-2. **API 配额** — 学术论文通常 10-30 页，每页一次 API 调用
-3. **.env 文件** — 已在 `.gitignore` 中排除，请勿提交
+- **API Key**：需要阿里云 DashScope API Key（[获取地址](https://dashscope.console.aliyun.com/)）
+- **图表提取耗时**：每张图约 1-3 次 VLM 调用，10-20 张图约需 5-15 分钟
+- **qwen3.5-plus**：hybrid thinking 模型，仅采用 `content` 字段，忽略 `reasoning_content`
+- **Windows**：使用 `conda run --no-capture-output` 避免 GBK 编码问题
+- **.env 文件**：已在 `.gitignore` 排除，请勿提交
 
 ## License
 
-MIT
+[MIT](LICENSE)

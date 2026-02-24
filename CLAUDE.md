@@ -1,92 +1,47 @@
-# CLAUDE.md
+# Paper2MD
 
 > 请使用中文与我交流。
 
-## 项目定位
+学术 PDF → 带图表嵌入的完整 Markdown。1 个 Agent + 2 个 Skills，全程 API 驱动。
 
-Paper2MD — 将学术 PDF 论文转换为高质量 Markdown 的 Claude Code Skill。
-无本地 GPU 依赖，全程 API 驱动（视觉语言模型识别页面图片）。
-
-## 项目结构
+## 架构
 
 ```
-Paper2MD/
-├── .claude/skills/pdf2md/     # Skill 目录（符合 Claude Code 规范）
-│   ├── SKILL.md               # Skill 主文件
-│   ├── prompt.md              # AI 解析系统提示词
-│   └── scripts/
-│       └── convert.py         # 转换脚本
-├── PDFs/                      # 测试 PDF 语料
-├── CLAUDE.md                  # Claude Code 项目指令
-├── README.md                  # 项目文档
-├── requirements.txt           # Python 依赖
-└── .env                       # 环境变量（不上传）
+paper2md agent（自然语言触发）
+├── pdf2md skill         → PDF 页面 → Markdown 文字（Table 转为 Markdown 文本）
+├── pdf-extract-figures  → 提取 Figure 为 PNG（--figures-only，跳过 Table）
+└── embed_figures.py     → 嵌入图片引用 + 清理 VLM 占位符 + 跳过已有 Markdown 的 Table
 ```
 
-## 核心技术栈
+## 关键命令
 
-- PDF 渲染：pymupdf（import 名为 fitz）
-- AI 解析：阿里云 DashScope qwen3.5-plus（OpenAI 兼容协议）
-- base_url：https://dashscope.aliyuncs.com/compatible-mode/v1
-- API Key：环境变量 DASHSCOPE_API_KEY（支持 .env 自动加载）
+```bash
+# 环境
+conda activate paper2md
+
+# 调试用：直接运行各脚本
+PYTHONIOENCODING=utf-8 python .claude/skills/pdf2md/scripts/convert.py \
+    PDFs/paper.pdf -o output/test/paper.md -m 5
+PYTHONIOENCODING=utf-8 python .claude/skills/pdf-extract-figures/scripts/extract_figures.py \
+    PDFs/paper.pdf --auto --figures-only -d output/test/figures/
+PYTHONIOENCODING=utf-8 python .claude/skills/pdf2md/scripts/embed_figures.py \
+    output/test/paper.md output/test/figures/manifest.json
+```
 
 ## 关键注意事项
 
-- **qwen3.5-plus 是 hybrid thinking 模型**：流式响应同时包含 `reasoning_content`（思考过程）和 `content`（最终回复），文档解析场景只拼接 `content`，忽略 `reasoning_content`
-- 并发默认 8，可通过 `-c` 参数调整
-- Windows 路径统一用 `pathlib.Path`
-- PDF 渲染使用上下文管理器，打开一次文档复用所有页面
+- **IMPORTANT: qwen3.5-plus 是 hybrid thinking 模型** — 流式响应同时含 `reasoning_content` 和 `content`，只拼接 `content`，忽略 `reasoning_content`
+- **IMPORTANT: Windows 编码** — 用 `conda run --no-capture-output` 运行脚本；**禁止** `conda run` 中使用多行 `-c`（会报 AssertionError）；内联 Python 改用 `PYTHONIOENCODING=utf-8 python.exe`
+- **输出路径** — `output/{PDF文件名}/`，目录名保留原始 PDF stem（含空格），路径用 `pathlib.Path`
+- **API** — DashScope qwen3.5-plus，base_url: `https://dashscope.aliyuncs.com/compatible-mode/v1`，Key: 环境变量 `DASHSCOPE_API_KEY`（支持 .env）
+- **图表处理策略** — Table 由 VLM 转为 Markdown 文本（不提取图片）；Figure 提取为 PNG 并嵌入；embed_figures.py 自动移除 VLM 占位符 `[Figure X: ...]`
 
-## 构建和测试命令
+## 调用方式
 
-### 激活环境
+- **Agent**（完整流水线）：自然语言触发，如 `用 paper2md 处理 PDFs/paper.pdf`
+- **Skill**（单步）：`/pdf2md PDFs/paper.pdf [-m 5]`
+- 参数详见各 SKILL.md 和 `--help`
 
-```bash
-conda activate paper2md
-```
+## 测试
 
-### 安装依赖
-
-```bash
-pip install -r requirements.txt
-```
-
-### 测试 Skill
-
-```bash
-# 转换 PDF（限前 5 页，适合快速测试）
-python .claude/skills/pdf2md/scripts/convert.py PDFs/test.pdf -m 5
-
-# 完整转换
-python .claude/skills/pdf2md/scripts/convert.py PDFs/test.pdf
-```
-
-### 参数说明
-
-| 参数 | 缩写 | 默认值 | 说明 |
-|------|------|--------|------|
-| `--max-pages` | `-m` | 0（全部） | 最大处理页数 |
-| `--output` | `-o` | 同名 .md | 输出路径 |
-| `--concurrency` | `-c` | 8 | 并发数 |
-| `--dpi` | — | 300 | 渲染 DPI |
-
-## 测试规范
-
-- 真实 PDF 测试优先，测试语料放在 `PDFs/` 目录
-- 评估维度：标题层级、LaTeX 公式、表格、双栏阅读顺序、running header 移除
-- 发现质量问题先调整 prompt（`.claude/skills/pdf2md/prompt.md`），其次调整渲染参数
-
-## Skill 调用方式
-
-在 Claude Code 中直接使用：
-
-```
-/pdf2md PDFs/paper.pdf
-/pdf2md paper.pdf -m 10
-```
-
-## 代码规范
-
-- 注释完整，面向开源读者
-- 对外接口保持简单：输入路径，输出字符串或文件
-- 后处理移除 AI 输出瑕疵（代码块包裹、页码残留、running header）
+真实 PDF 测试优先，语料放 `PDFs/`。评估：文字还原度、图表边界精度、嵌入路径正确性。

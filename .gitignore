@@ -26,12 +26,14 @@ conda-meta/
 .env.local
 .env.*.local
 
-# 转换输出文件
+# 转换输出（体积大，不提交）
+output/
+
+# 排除 VLM 生成的 Markdown 输出文件，但保留项目自身的 .md 文件
 *.md
 !README.md
 !CLAUDE.md
-!.claude/skills/pdf2md/SKILL.md
-!.claude/skills/pdf2md/prompt.md
+!.claude/**/*.md
 
 # 测试 PDF（体积大，按需跟踪）
 PDFs/*.pdf

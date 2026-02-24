@@ -1,6 +1,6 @@
 ---
 name: pdf2md
-description: 将 PDF 学术论文转换为高质量 Markdown 格式。支持 LaTeX 公式、表格、双栏布局。使用方法：/pdf2md <pdf文件路径> [-m 页数] [-o 输出路径] [-c 并发数] [--dpi DPI]
+description: 将 PDF 学术论文转换为高质量 Markdown 文本（不含图片嵌入）。支持 LaTeX 公式、表格、双栏布局。可单独使用，或由 paper2md subagent 调用作为流水线第一步。使用方法：/pdf2md <pdf文件路径> [-m 页数] [-o 输出路径] [-c 并发数] [--dpi DPI]
 argument-hint: <pdf文件路径> [选项]
 disable-model-invocation: true
 allowed-tools: Bash(python *)
